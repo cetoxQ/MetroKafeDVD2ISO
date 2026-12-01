@@ -1,4 +1,4 @@
-namespace MetroKafeDVD2ISO;
+﻿namespace MetroKafeDVD2ISO;
 
 static partial class L
 {
@@ -136,8 +136,6 @@ static partial class L
         ("başlık {0}: {1:h\\:mm\\:ss}", "title {0}: {1:h\\:mm\\:ss}"),
         (", {0} bölüm", ", {0} chapters"),
         (", taramalı", ", interlaced"),
-        ("HandBrake sürüm bilgisi alınıyor…", "Getting HandBrake version info…"),
-        ("HandBrake sürümünde Windows komut satırı paketi bulunamadı.", "No Windows command-line package found in the HandBrake release."),
         ("HandBrake {0} indiriliyor… %{1}", "Downloading HandBrake {0}… {1}%"),
         ("HandBrake kuruluyor…", "Installing HandBrake…"),
         ("İndirilen pakette HandBrakeCLI.exe yok.", "The downloaded package has no HandBrakeCLI.exe."),
@@ -159,5 +157,7 @@ static partial class L
         (" · {0:0} °C (anakart)", " · {0:0} °C (motherboard)"),
         ("Ekran kartı: —", "GPU: —"),
         ("Ekran kartı: video kodlama/çözme %{0:0} · 3D %{1:0}", "GPU: video encode/decode {0:0}% · 3D {1:0}%"),
+        ("İndirilen HandBrake paketi doğrulanamadı (SHA-256 uyuşmuyor); kurulmadı.", "The downloaded HandBrake package failed verification (SHA-256 mismatch); it was not installed."),
+        ("HandBrakeCLI.exe beklenen dosya değil (değiştirilmiş veya eksik). Dönüştürmeyi yeniden başlatın; HandBrake yeniden indirilecek.", "HandBrakeCLI.exe is not the expected file (modified or missing). Start the conversion again; HandBrake will be downloaded again."),
     ];
 }

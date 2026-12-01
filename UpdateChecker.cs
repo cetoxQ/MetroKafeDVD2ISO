@@ -1,19 +1,29 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
 namespace MetroKafeDVD2ISO;
 
-public sealed record ReleaseInfo(Version Version, string Tag, string PageUrl, string Notes, string? DownloadUrl);
+/// <param name="SignatureUrl">exe'nin imzası (aynı adla ".sig"); imzasız sürüm otomatik kurulmaz.</param>
+public sealed record ReleaseInfo(Version Version, string Tag, string PageUrl, string Notes, string? DownloadUrl, string? SignatureUrl);
 
-/// <summary>GitHub Releases üzerinden yeni sürüm denetimi ve kurulumu.</summary>
+/// <summary>
+/// GitHub Releases üzerinden yeni sürüm denetimi ve kurulumu. İndirilen exe, sürümle birlikte yayınlanan imzayla
+/// (ECDSA P-256) denetlenir; özel anahtar yalnız yayıncıda durur (bkz. ReleaseTools/Signer). Böylece GitHub hesabı
+/// ele geçirilse bile imzasız bir exe kurulmaz.
+/// </summary>
 public static class UpdateChecker
 {
     public const string Owner = "cetoxQ";
     public const string Repo = "MetroKafeDVD2ISO";
     public static string RepoUrl => $"https://github.com/{Owner}/{Repo}";
     public static string ReleasesUrl => RepoUrl + "/releases";
+    static string AssetPrefix => RepoUrl + "/releases/download/";
+
+    /// <summary>Güncelleme imzası açık anahtarı (SubjectPublicKeyInfo, base64).</summary>
+    const string PublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE85QJEe+O2jnofJFZl4r3dt0DZb6ELitgLQZ47zsrLthtwtDuKFysPE2owIwoqExw3cegcfdy3rTprL2w6tD60A==";
 
     public static Version Current => Normalize(typeof(UpdateChecker).Assembly.GetName().Version ?? new Version(1, 0, 0));
 
@@ -43,21 +53,24 @@ public static class UpdateChecker
         string tag = root.GetProperty("tag_name").GetString() ?? "";
         Version.TryParse(tag.TrimStart('v', 'V'), out var version);
 
-        string? download = null;
+        // Yalnız bu deponun sürüm dosyaları kabul edilir
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (root.TryGetProperty("assets", out var assets))
             foreach (var a in assets.EnumerateArray())
-                if (a.GetProperty("name").GetString()?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true)
-                {
-                    download = a.GetProperty("browser_download_url").GetString();
-                    break;
-                }
+                if (a.GetProperty("name").GetString() is { } name && a.GetProperty("browser_download_url").GetString() is { } u &&
+                    u.StartsWith(AssetPrefix, StringComparison.Ordinal))
+                    files[name] = u;
+        string? exeName = files.Keys.FirstOrDefault(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        string? download = exeName == null ? null : files[exeName];
+        string? signature = exeName != null && files.TryGetValue(exeName + ".sig", out var su) ? su : null;
 
         return new ReleaseInfo(
             Normalize(version ?? new Version(0, 0, 0)),
             tag,
             root.TryGetProperty("html_url", out var url) ? url.GetString() ?? ReleasesUrl : ReleasesUrl,
             root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
-            download);
+            download,
+            signature);
     }
 
     /// <summary>
@@ -67,6 +80,7 @@ public static class UpdateChecker
     public static async Task DownloadAndInstallAsync(ReleaseInfo release, IProgress<double> progress, CancellationToken ct = default)
     {
         if (release.DownloadUrl == null) throw new InvalidOperationException(L.T("Bu sürümde indirilebilir exe yok."));
+        if (release.SignatureUrl == null) throw new InvalidOperationException(L.T("Bu sürüm imzalı değil; güvenlik için otomatik kurulmaz."));
         string exe = Environment.ProcessPath ?? throw new InvalidOperationException(L.T("Uygulama yolu bulunamadı."));
         string dir = Path.GetDirectoryName(exe)!;
         string newExe = Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + ".new.exe");
@@ -74,6 +88,9 @@ public static class UpdateChecker
         try
         {
             using var http = CreateClient(TimeSpan.FromMinutes(10));
+            string sigText = await http.GetStringAsync(release.SignatureUrl, ct);
+            byte[] signature = new byte[64];
+            if (sigText.Length > 1024 || !Convert.TryFromBase64String(sigText.Trim(), signature, out int sigLen) || sigLen != 64) signature = [];
             using var resp = await http.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             resp.EnsureSuccessStatusCode();
             long? length = resp.Content.Headers.ContentLength;
@@ -88,6 +105,9 @@ public static class UpdateChecker
                 done += n;
                 if (length > 0) progress.Report(done * 100.0 / length.Value);
             }
+            await output.DisposeAsync();
+            if (!VerifySignature(newExe, signature))
+                throw new IOException(L.T("İndirilen güncellemenin imzası geçersiz; güvenlik nedeniyle kurulmadı."));
         }
         catch (UnauthorizedAccessException)
         {
@@ -99,22 +119,39 @@ public static class UpdateChecker
             throw;
         }
 
+        // Sistem programları tam yolla çağrılır: çalışma klasörüne bırakılmış aynı adlı bir exe çalışmasın
         int pid = Environment.ProcessId;
-        string script = Path.Combine(Path.GetTempPath(), $"MetroKafeDVD2ISO_update_{pid}.cmd");
+        string sys = Environment.SystemDirectory;
+        string script = Path.Combine(Path.GetTempPath(), $"MetroKafeDVD2ISO_update_{pid}_{Guid.NewGuid():N}.cmd");
         File.WriteAllText(script, $"""
             @echo off
-            chcp 65001 >nul
+            "{sys}\chcp.com" 65001 >nul
             :wait
-            tasklist /fi "PID eq {pid}" 2>nul | find "{pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)
+            "{sys}\tasklist.exe" /fi "PID eq {pid}" 2>nul | "{sys}\find.exe" "{pid}" >nul && ("{sys}\ping.exe" -n 2 127.0.0.1 >nul & goto wait)
             move /y "{newExe}" "{exe}" >nul
             start "" "{exe}"
             del "%~f0"
             """, new UTF8Encoding(false));
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"")
+        Process.Start(new ProcessStartInfo(Path.Combine(sys, "cmd.exe"), $"/c \"{script}\"")
         {
             CreateNoWindow = true,
             UseShellExecute = false,
             WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = sys,
         });
+    }
+
+    /// <summary>exe'nin imzası gömülü açık anahtarla doğrulanıyor mu.</summary>
+    public static bool VerifySignature(string file, byte[] signature)
+    {
+        if (signature.Length == 0) return false;
+        try
+        {
+            using var key = ECDsa.Create();
+            key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(PublicKey), out _);
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return key.VerifyData(fs, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        }
+        catch { return false; }
     }
 }

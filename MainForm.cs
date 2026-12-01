@@ -703,9 +703,9 @@ public sealed class MainForm : Form
             OpenUrl(latestRelease.PageUrl);
             return;
         }
-        if (cts != null)
+        if (cts != null || mp4Panel.IsBusy)
         {
-            Warn(L.T("ISO oluşturma devam ediyorken güncelleme yapılamaz."));
+            Warn(L.T("ISO oluşturma veya MP4 dönüştürme devam ederken güncelleme yapılamaz."));
             return;
         }
         btnDownload.Enabled = btnCheckUpdate.Enabled = false;
@@ -734,8 +734,10 @@ public sealed class MainForm : Form
         Log(L.T("Panoya kopyalandı."));
     }
 
+    // Yalnız GitHub sayfaları açılır (adres GitHub yanıtından da gelebilir; dosya/program yolu açılmasın)
     static void OpenUrl(string url)
     {
+        if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) return;
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
     }
 
@@ -1044,7 +1046,7 @@ public sealed class MainForm : Form
                 Log(L.T("MP4'e dönüştürme sırasına eklendi (MP4'e Dönüştür sekmesi)."));
             }
             if (settings.OpenFolderWhenDone)
-                Process.Start("explorer.exe", $"/select,\"{output}\"");
+                Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{output}\"");
         }
         catch (Exception ex) when (token.IsCancellationRequested)
         {

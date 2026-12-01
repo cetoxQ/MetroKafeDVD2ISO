@@ -1,4 +1,4 @@
-# MetroKafe DVD2ISO
+﻿# MetroKafe DVD2ISO
 
 DVD ve CD'lerden ISO kalıbı oluşturan, sade ve modern bir Windows uygulaması.
 
@@ -47,8 +47,13 @@ dotnet publish -c Release -o publish
 
 ## Yeni sürüm yayınlama
 1. `MetroKafeDVD2ISO.csproj` içindeki `<Version>` değerini artırın.
-2. `CHANGELOG.md` dosyasına sürüm notlarını ekleyin.
-3. Derleyip `vX.Y.Z` etiketiyle bir GitHub Release oluşturun ve exe'yi ekleyin.
+2. `CHANGELOG.md` ve `CHANGELOG.en.md` dosyalarına sürüm notlarını ekleyin.
+3. Derleyin ve exe'yi imzalayın (program yalnız imzası geçerli güncellemeyi kurar):
+   ```bash
+   dotnet run --project ReleaseTools/Signer -- sign dist/MetroKafeDVD2ISO.exe
+   ```
+   Özel anahtar depoda değil, `%USERPROFILE%\.metrokafe\update-signing.pem` dosyasındadır (başka yer için `MK_SIGNING_KEY`). Bu dosyayı güvenli bir yere yedekleyin: kaybolursa programın içinden güncelleme yapılamaz.
+4. `vX.Y.Z` etiketiyle bir GitHub Release oluşturup `MetroKafeDVD2ISO.exe` ve `MetroKafeDVD2ISO.exe.sig` dosyalarını ekleyin.
 
 ---
 

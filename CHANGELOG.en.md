@@ -1,5 +1,13 @@
 # Release notes
 
+## v1.8.1 — 2026-12-01
+- Security: the app no longer runs DLLs or programs with system names that were dropped into its own folder (e.g. Downloads); Windows components are only loaded from the system folder
+- Security: updates are signed; a downloaded new version is not installed unless its signature verifies
+- Security: HandBrake is downloaded at a fixed version (1.11.2) and its SHA-256 is checked; HandBrakeCLI.exe is re-checked before every run and not started if it was modified
+- Fix: a malformed Video CD ISO could hang the scan forever
+- Fix: file-based copying and Video CD conversion no longer delete an existing hidden folder/file with the same name
+- An update can't be started while an MP4 conversion is running; only GitHub links are opened
+
 ## v1.8.0 — 2026-11-23
 - English interface: on first start the app follows the Windows display language (Turkish → Turkish, anything else → English); the choice is saved
 - Language picker with flags at the top right (Türkçe / English); switching rebuilds the window in place in the new language (not available while copying or converting)

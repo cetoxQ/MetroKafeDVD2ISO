@@ -1,6 +1,7 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -26,7 +27,9 @@ public sealed record HbProgress(double Percent, double Fps, TimeSpan? Eta);
 
 /// <summary>
 /// HandBrakeCLI ile MP4 dönüştürme. Araç programa gömülü değildir; ilk kullanımda HandBrake'in resmi
-/// GitHub sürümlerinden indirilip programın klasöründeki tools\ altına kaydedilir.
+/// GitHub sürümlerinden indirilip programın klasöründeki tools\ altına kaydedilir. Sürüm sabittir ve
+/// paket ile exe'nin SHA-256 özetleri denetlenir; exe her çalıştırmadan önce yeniden denetlenir
+/// (klasör başka kullanıcılarca yazılabiliyorsa değiştirilmiş bir exe çalıştırılmasın).
 /// </summary>
 public static class HandBrake
 {
@@ -34,8 +37,42 @@ public static class HandBrake
     /// <summary>Bundan kısa başlıklar (menü, logo) dönüştürülmez.</summary>
     public static readonly TimeSpan MinTitle = TimeSpan.FromSeconds(60);
 
+    public const string Version = "1.11.2";
+    const string ZipUrl = "https://github.com/HandBrake/HandBrake/releases/download/1.11.2/HandBrakeCLI-1.11.2-win-x86_64.zip";
+    // GitHub'ın bu pakete verdiği özet ve paketin içindeki HandBrakeCLI.exe'nin özeti
+    const string ZipSha256 = "80bfe8d5f5d11cc3ef76b834add3ed4e82dee6523ffeb435c283f88b1a21f09d";
+    const string ExeSha256 = "9664c09dd5c5b5a52fd6e2849366b3c86c221b4f63bd8eacec73a3c95bb647ec";
+
     public static string ExePath => Path.Combine(AppPaths.DataDir, "tools", "HandBrakeCLI.exe");
-    public static bool IsInstalled => File.Exists(ExePath);
+
+    /// <summary>Exe var ve özeti beklenenle aynı mı (değiştirilmiş ya da başka sürümse yeniden indirilir).</summary>
+    public static bool IsInstalled => IsGenuine(ExePath);
+
+    static readonly object verifyLock = new();
+    static (long Length, DateTime Written)? verified;
+
+    static bool IsGenuine(string path)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            if (!fi.Exists) return false;
+            var stamp = (fi.Length, fi.LastWriteTimeUtc);
+            lock (verifyLock)
+            {
+                if (verified == stamp) return true;
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (Convert.ToHexString(SHA256.HashData(fs)).Equals(ExeSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    verified = stamp;
+                    return true;
+                }
+                verified = null;
+                return false;
+            }
+        }
+        catch { return false; }
+    }
 
     /// <summary>Video + ses bit hızından yaklaşık MP4 boyutu (kapsayıcı payı %1).</summary>
     public static long EstimateBytes(TimeSpan duration, int videoKbps) =>
@@ -60,22 +97,13 @@ public static class HandBrake
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"{UpdateChecker.Repo}/{UpdateChecker.Format(UpdateChecker.Current)}");
 
-        status.Report(L.T("HandBrake sürüm bilgisi alınıyor…"));
-        string json = await http.GetStringAsync("https://api.github.com/repos/HandBrake/HandBrake/releases/latest", ct);
-        using var doc = JsonDocument.Parse(json);
-        string version = doc.RootElement.GetProperty("tag_name").GetString() ?? "";
-        string? url = null;
-        foreach (var a in doc.RootElement.GetProperty("assets").EnumerateArray())
-            if (Regex.IsMatch(a.GetProperty("name").GetString() ?? "", @"^HandBrakeCLI-[\d.]+-win-x86_64\.zip$"))
-                url = a.GetProperty("browser_download_url").GetString();
-        if (url == null) throw new IOException(L.T("HandBrake sürümünde Windows komut satırı paketi bulunamadı."));
-
         string dir = Path.GetDirectoryName(ExePath)!;
         Directory.CreateDirectory(dir);
         string zip = Path.Combine(dir, "HandBrakeCLI.download.zip");
+        string tmp = ExePath + ".tmp";
         try
         {
-            using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
+            using (var resp = await http.GetAsync(ZipUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 resp.EnsureSuccessStatusCode();
                 long? length = resp.Content.Headers.ContentLength;
@@ -88,26 +116,36 @@ public static class HandBrake
                 {
                     await output.WriteAsync(buf.AsMemory(0, n), ct);
                     done += n;
-                    if (length > 0) status.Report(L.F("HandBrake {0} indiriliyor… %{1}", version, done * 100 / length.Value));
+                    if (length > 0) status.Report(L.F("HandBrake {0} indiriliyor… %{1}", Version, done * 100 / length.Value));
                 }
             }
 
             status.Report(L.T("HandBrake kuruluyor…"));
+            if (!HashEquals(zip, ZipSha256))
+                throw new IOException(L.T("İndirilen HandBrake paketi doğrulanamadı (SHA-256 uyuşmuyor); kurulmadı."));
             using (var archive = ZipFile.OpenRead(zip))
             {
                 var entry = archive.Entries.FirstOrDefault(e => e.Name.Equals("HandBrakeCLI.exe", StringComparison.OrdinalIgnoreCase))
                             ?? throw new IOException(L.T("İndirilen pakette HandBrakeCLI.exe yok."));
-                string tmp = ExePath + ".tmp";
                 entry.ExtractToFile(tmp, true);
-                File.Move(tmp, ExePath, true);
             }
-            File.WriteAllText(Path.Combine(dir, "HandBrakeCLI.version.txt"), version);
-            return version;
+            if (!HashEquals(tmp, ExeSha256))
+                throw new IOException(L.T("İndirilen HandBrake paketi doğrulanamadı (SHA-256 uyuşmuyor); kurulmadı."));
+            File.Move(tmp, ExePath, true);
+            File.WriteAllText(Path.Combine(dir, "HandBrakeCLI.version.txt"), Version);
+            return Version;
         }
         finally
         {
             try { File.Delete(zip); } catch { }
+            try { File.Delete(tmp); } catch { }
         }
+    }
+
+    static bool HashEquals(string path, string sha256)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Convert.ToHexString(SHA256.HashData(fs)).Equals(sha256, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Bu bilgisayarda kullanılabilen H.264 kodlayıcıları (HandBrake yalnız çalışanları listeler).</summary>
@@ -317,6 +355,8 @@ public static class HandBrake
 
     static ProcessStartInfo NewStartInfo(IEnumerable<string> args)
     {
+        if (!IsGenuine(ExePath))
+            throw new IOException(L.T("HandBrakeCLI.exe beklenen dosya değil (değiştirilmiş veya eksik). Dönüştürmeyi yeniden başlatın; HandBrake yeniden indirilecek."));
         var psi = new ProcessStartInfo(ExePath)
         {
             UseShellExecute = false,

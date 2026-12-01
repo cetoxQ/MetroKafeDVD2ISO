@@ -1,4 +1,4 @@
-namespace MetroKafeDVD2ISO;
+﻿namespace MetroKafeDVD2ISO;
 
 static partial class L
 {
@@ -169,7 +169,7 @@ static partial class L
         ("Yeni sürüm mevcut: {0}  (yüklü: v{1})", "New version available: {0}  (installed: v{1})"),
         ("En güncel sürümü kullanıyorsunuz (v{0}).", "You're using the latest version (v{0})."),
         ("Güncelleme denetlenemedi: {0}", "Could not check for updates: {0}"),
-        ("ISO oluşturma devam ediyorken güncelleme yapılamaz.", "Can't update while an ISO is being created."),
+        ("ISO oluşturma veya MP4 dönüştürme devam ederken güncelleme yapılamaz.", "Can't update while an ISO is being created or an MP4 conversion is running."),
         ("İndiriliyor… %{0:0}", "Downloading… {0:0}%"),
         ("Kuruluyor; uygulama yeniden başlatılacak…", "Installing; the app will restart…"),
         ("Güncelleme yapılamadı: {0}", "Update failed: {0}"),
@@ -220,5 +220,7 @@ static partial class L
          "Varsayılan bit hızı yalnız süresi okunamayan ISO'larda kullanılır. Hazır değerler sekmedeki düğmelerde görünür (boş bırakılan gösterilmez).",
          "Each ISO's bitrate is calculated automatically so the MP4 comes out about the size of the ISO (a multiple of 100), and can be changed per ISO in the table. " +
          "The default bitrate is used only for ISOs whose duration can't be read. Presets appear as buttons on the tab (empty ones are hidden)."),
+        ("Bu sürüm imzalı değil; güvenlik için otomatik kurulmaz.", "This release is not signed, so it won't be installed automatically for security reasons."),
+        ("İndirilen güncellemenin imzası geçersiz; güvenlik nedeniyle kurulmadı.", "The downloaded update has an invalid signature; it was not installed for security reasons."),
     ];
 }

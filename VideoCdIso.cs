@@ -69,6 +69,8 @@ public static class VideoCdIso
                     long sectors = dataLen / RawSector;
                     return new VcdStream(name, lba, off + 8, sectors * RawSector, true, TimeSpan.FromSeconds((double)sectors / sectorsPerSecond));
                 }
+                // Bozuk/kasıtlı uzunluk (ör. 0xFFFFFFF8) taşıp döngüyü durdurmasın: parça başlığın dışına çıkıyorsa bırak
+                if (len > head.Length - off - 8) break;
                 off += 8 + (int)len + (int)(len & 1);
             }
         }
@@ -139,10 +141,11 @@ public static class VideoCdIso
                 pos = (pos / Sector + 1) * Sector; // kayıt sektör sınırını aşmaz; sonraki sektöre geç
                 continue;
             }
-            if (pos + 33 > data.Length || pos + len > data.Length) break;
+            if (len < 34 || pos + len > data.Length) break;
             long extent = BitConverter.ToUInt32(data, pos + 2), dataLen = BitConverter.ToUInt32(data, pos + 10);
             bool isDir = (data[pos + 25] & 0x02) != 0;
             int nameLen = data[pos + 32];
+            if (33 + nameLen > len) break; // ad kaydın dışına taşıyor: bozuk dizin
             if (!(nameLen == 1 && data[pos + 33] <= 1)) // "." ve ".." kayıtları
             {
                 // Joliet adları UCS-2 büyük-sonlu (big-endian) yazılır

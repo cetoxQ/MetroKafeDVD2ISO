@@ -36,9 +36,11 @@ public static class FileIsoBuilder
         var sw = System.Diagnostics.Stopwatch.StartNew();
         string temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!,
             "." + Path.GetFileNameWithoutExtension(outputPath) + ".dosyalar");
+        // Aynı adda bir klasör zaten varsa (kullanıcının olabilir) dokunulmaz; yalnız bizim oluşturduğumuz silinir
+        for (int n = 2; Directory.Exists(temp) || File.Exists(temp); n++)
+            temp = Path.Combine(Path.GetDirectoryName(temp)!, "." + Path.GetFileNameWithoutExtension(outputPath) + $".dosyalar-{n}");
         try
         {
-            if (Directory.Exists(temp) && !TryDelete(temp)) temp += "-" + Environment.ProcessId;
             var tempDir = Directory.CreateDirectory(temp);
             tempDir.Attributes |= FileAttributes.Hidden;
 

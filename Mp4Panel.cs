@@ -702,6 +702,10 @@ sealed class Mp4Panel : Panel
             {
                 temp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(output)!,
                     "." + System.IO.Path.GetFileNameWithoutExtension(output) + ".vcd.mpg");
+                // Aynı adlı (kullanıcıya ait olabilecek) bir dosyanın üzerine yazılıp silinmesin
+                for (int n = 2; File.Exists(temp); n++)
+                    temp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(output)!,
+                        "." + System.IO.Path.GetFileNameWithoutExtension(output) + $".vcd-{n}.mpg");
                 var extractProg = new Progress<double>(f =>
                 {
                     item.Status = L.F("Çıkarılıyor %{0:0}", f * 100);

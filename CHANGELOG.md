@@ -1,5 +1,13 @@
 ﻿# Sürüm notları
 
+## v1.8.1 — 2026-12-01
+- Güvenlik: program, kendi klasörüne bırakılmış aynı adlı DLL ya da programları (ör. İndirilenler klasöründe) artık çalıştırmıyor; Windows bileşenleri yalnız sistem klasöründen kullanılıyor
+- Güvenlik: güncellemeler imzalı; indirilen yeni sürüm imzası doğrulanmadan kurulmuyor
+- Güvenlik: HandBrake sabit sürümle (1.11.2) indiriliyor ve SHA-256 özeti denetleniyor; HandBrakeCLI.exe her çalıştırmadan önce yeniden denetleniyor, değiştirilmişse çalıştırılmıyor
+- Düzeltme: bozuk bir Video CD ISO'su taramayı sonsuza kadar kilitleyebiliyordu
+- Düzeltme: dosya tabanlı kopyalamada ve Video CD dönüştürmede aynı adlı mevcut bir gizli klasör/dosya silinmiyor
+- MP4 dönüştürme sürerken güncelleme başlatılamıyor; yalnız GitHub adresleri açılıyor
+
 ## v1.8.0 — 2026-11-23
 - İngilizce arayüz: program ilk açılışta Windows dili Türkçe ise Türkçe, değilse İngilizce açılıyor; seçim kalıcı olarak saklanıyor
 - Sağ üstte bayraklı dil seçici (Türkçe / English); dil değişince pencere aynı yerde yeni dilde yeniden açılıyor (kopyalama veya dönüştürme sürerken değiştirilemez)

@@ -1,3 +1,9 @@
+﻿using System.Runtime.InteropServices;
+
+// P/Invoke DLL'leri (dwmapi, pdh…) yalnız System32'den yüklensin: exe'nin klasörüne (ör. İndirilenler)
+// bırakılmış aynı adlı bir DLL yüklenmesin
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace MetroKafeDVD2ISO;
 
 static class Program
